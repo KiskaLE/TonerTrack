@@ -1,0 +1,124 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PrinterVendor {
+  HP
+  OKI
+  OTHER
+}
+
+enum PrinterStatus {
+  ONLINE
+  OFFLINE
+  DEGRADED
+  UNKNOWN
+}
+
+enum SupplyType {
+  TONER
+  DRUM
+  FUSER
+  BELT
+  WASTE
+}
+
+enum SupplyColor {
+  CYAN
+  MAGENTA
+  YELLOW
+  BLACK
+  NONE
+}
+
+enum EventType {
+  SUPPLY_REPLACED
+  PRINTER_OFFLINE
+  SUPPLY_LOW
+  SUPPLY_EMPTY
+  POLL_FAILED
+}
+
+model Printer {
+  id                  String             @id @default(cuid())
+  name                String
+  ipAddress           String             @unique
+  vendor              PrinterVendor
+  model               String?
+  serialNumber        String?
+  location            String?
+  snmpCommunity       String             @default("public")
+  snmpPort            Int                @default(161)
+  snmpVersion         String             @default("2c")
+  pollIntervalMinutes Int                @default(60)
+  status              PrinterStatus      @default(UNKNOWN)
+  lastSeenAt          DateTime?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  supplyItems         SupplyItem[]
+  supplyHistoryLogs   SupplyHistoryLog[]
+  events              Event[]
+
+  @@index([status])
+  @@index([vendor])
+}
+
+model SupplyItem {
+  id                String             @id @default(cuid())
+  printerId         String
+  printer           Printer            @relation(fields: [printerId], references: [id], onDelete: Cascade)
+  type              SupplyType
+  color             SupplyColor        @default(NONE)
+  label             String
+  externalKey       String?
+  capacityPages     Int?
+  isActive          Boolean            @default(true)
+  installedAt       DateTime?
+  lastKnownLevelPct Decimal?           @db.Decimal(5, 2)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  historyLogs       SupplyHistoryLog[]
+  events            Event[]
+
+  @@unique([printerId, type, color, label])
+  @@index([printerId, isActive])
+}
+
+model SupplyHistoryLog {
+  id           String    @id @default(cuid())
+  printerId    String
+  printer      Printer   @relation(fields: [printerId], references: [id], onDelete: Cascade)
+  supplyItemId String
+  supplyItem   SupplyItem @relation(fields: [supplyItemId], references: [id], onDelete: Cascade)
+  collectedAt  DateTime  @default(now())
+  levelPct     Decimal   @db.Decimal(5, 2)
+  rawValue     Int?
+  source       String    @default("SNMP")
+
+  @@unique([supplyItemId, collectedAt])
+  @@index([supplyItemId, collectedAt])
+  @@index([printerId, collectedAt])
+}
+
+model Event {
+  id                String    @id @default(cuid())
+  printerId         String
+  printer           Printer   @relation(fields: [printerId], references: [id], onDelete: Cascade)
+  supplyItemId      String?
+  supplyItem        SupplyItem? @relation(fields: [supplyItemId], references: [id], onDelete: SetNull)
+  type              EventType
+  occurredAt        DateTime  @default(now())
+  levelBeforePct    Decimal?  @db.Decimal(5, 2)
+  levelAfterPct     Decimal?  @db.Decimal(5, 2)
+  metadata          Json?
+  createdAt         DateTime  @default(now())
+
+  @@index([printerId, occurredAt])
+  @@index([supplyItemId, occurredAt])
+  @@index([type, occurredAt])
+}

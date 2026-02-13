@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/components/addprinterform.tsx","./src/components/dashboard.tsx","./src/components/printercard.tsx","./src/components/supplyburndownchart.tsx","./src/lib/api.ts","./src/lib/types.ts","./src/types/lodash.d.ts"],"version":"5.9.3"}
